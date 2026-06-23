@@ -1,0 +1,12 @@
+# Generated JSON feed — built in CI by web/export_data.py from the public adfm
+# repo's committed cache, then published as the Pages artifact. Never committed
+# (~18 MB/day, mostly per-ticker history).
+web/data/
+
+# Python / OS cruft
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# The adfm clone the CI build creates (only ever exists in CI; ignore locally)
+adfm_src/

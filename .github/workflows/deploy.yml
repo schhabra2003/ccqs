@@ -1,0 +1,86 @@
+name: Build & Deploy CCQS Terminal
+
+# Hosts the CCQS web terminal on GitHub Pages (this personal repo).
+#
+# The DATA comes from the PUBLIC adfm repo
+# (adfundmgmt/Composite-Chart-Quality-Score): its daily pipeline computes CCQS
+# for the full universe and commits a slim cache. This workflow clones that
+# public repo, runs the exporter against the committed cache, and publishes the
+# static site. No tokens are needed (the source is public), and the adfm repo is
+# only ever READ — never modified.
+on:
+  schedule:
+    # The adfm pipeline runs at 4 PM ET — 20:00 UTC during EDT, 21:00 UTC during
+    # EST — and commits its cache within ~45 min. We rebuild comfortably after
+    # that in both DST regimes. Two firings give a safety net if the pipeline
+    # ran long; a redundant rebuild just republishes identical data (harmless).
+    - cron: '30 22 * * 1-5'   # 6:30 PM ET (EDT) / 5:30 PM ET (EST)
+    - cron: '30 23 * * 1-5'   # +1h safety net
+  push:
+    branches: [main]          # redeploy when the front-end changes
+  workflow_dispatch: {}        # manual "Run workflow" button
+
+# GitHub Pages deploy needs id-token (OIDC) + pages:write; contents:read to
+# checkout this repo. No write access to anything.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never run two deploys at once; a newer one supersedes an in-flight one.
+concurrency:
+  group: deploy-ccqs
+  cancel-in-progress: true
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout this repo (front-end + exporter)
+        uses: actions/checkout@v4
+
+      - name: Fetch the CCQS engine + latest committed cache (public adfm repo)
+        run: git clone --depth 1 https://github.com/adfundmgmt/Composite-Chart-Quality-Score.git adfm_src
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r adfm_src/requirements.txt
+
+      # Run the exporter inside the cloned adfm tree so its imports
+      # (app.utils.data_loader, compute.*, data.universe) and cache paths
+      # resolve naturally. It reads adfm_src/data/cache/dashboard/ (committed)
+      # and writes adfm_src/web/data/{core,detail}.json + history/<TICKER>.json.
+      - name: Build the static JSON feed from the committed cache
+        run: |
+          mkdir -p adfm_src/web
+          cp -r web/. adfm_src/web/
+          cd adfm_src
+          python web/export_data.py
+
+      # enablement: true turns Pages on automatically on the first run if it
+      # isn't already. If your account/plan blocks that, this step errors and you
+      # enable Pages once by hand (Settings -> Pages -> Source: GitHub Actions).
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload the built site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: adfm_src/web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
