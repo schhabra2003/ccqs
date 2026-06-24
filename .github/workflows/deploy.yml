@@ -68,13 +68,12 @@ jobs:
           cd adfm_src
           python web/export_data.py
 
-      # enablement: true turns Pages on automatically on the first run if it
-      # isn't already. If your account/plan blocks that, this step errors and you
-      # enable Pages once by hand (Settings -> Pages -> Source: GitHub Actions).
+      # Pages must be enabled once by hand: Settings -> Pages -> Source:
+      # "GitHub Actions". (GitHub blocks workflow self-enablement on this repo,
+      # so we don't pass enablement:true.) Once enabled, this step just reads
+      # the Pages config.
       - name: Configure Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Upload the built site
         uses: actions/upload-pages-artifact@v3
